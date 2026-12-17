@@ -34,7 +34,7 @@ aside:has(#practice:not([hidden])) .camera details,aside:has(#practice:not([hidd
 <aside><div class="camera"><div class="row powerrow"><button id=power class=on>开启摄像头</button></div>
 <div id=monitor><video muted playsinline id=video hidden></video><canvas id=preview width=480 height=300></canvas><div id=idle>右手握拳 · 拇指沿管轴伸出<br><small>只在本机识别，不上传画面</small></div></div>
 <div class="status"><div id=verdict role=status>没识别到手</div><div id=tracking style="font-size:14px;color:#ffdb82" aria-live=polite></div><div id=hint>四指沿电流方向弯曲，拇指指向 N 极。</div><progress id=hold max=1 value=0></progress>
-<small id=guide>斜向按画面判断。接近端面时，前指向屏幕外，后指向屏幕里。</small></div><details><summary>画面与左右手校正</summary><div style="font-size:13px;color:#bcd5ec">实时画面＋五指骨架 · <span style="color:#ffd15b">黄色为拇指</span></div><label style="font-size:13px"><input style="width:auto" type=checkbox checked id=opposite> 从另一面看（同步翻转画面与骨架）</label><br><label style="font-size:13px"><input id=flip checked type=checkbox style="width:auto"> 左右手校正（右手被判为左手时勾选）</label></details></div><div class="controls"><div id=lesson><small>01　观察绕线</small><h2 id=direction></h2><div class=row><button id=reverse>反转电流</button><button id=wind>改变绕向</button></div><hr>
+<small id=guide>屏幕外＝远离前置摄像头、朝自己；屏幕内＝朝向前置摄像头。</small></div><details><summary>画面与左右手校正</summary><div style="font-size:13px;color:#bcd5ec">实时画面＋五指骨架 · <span style="color:#ffd15b">黄色为拇指</span></div><label style="font-size:13px"><input style="width:auto" type=checkbox checked id=opposite> 从另一面看（同步翻转画面与骨架）</label><br><label style="font-size:13px"><input id=flip checked type=checkbox style="width:auto"> 左右手校正（右手被判为左手时勾选）</label></details></div><div class="controls"><div id=lesson><small>01　观察绕线</small><h2 id=direction></h2><div class=row><button id=reverse>反转电流</button><button id=wind>改变绕向</button></div><hr>
 <div class=row><button id=field aria-pressed=false>显示磁极和磁场线</button></div>
 <div id=tip></div><hr><small>端面判断法</small><p>正对某一端看，电流逆时针绕行，这一端是 <strong style="color:#ff8792">N 极</strong>；顺时针绕行则是 <strong style="color:#79afff">S 极</strong>。</p></div>
 <div id=practice hidden><small id=score></small><h2 id=question></h2><p>让右手拇指指向你判断的 N 极，或点下面按钮回答标注端的磁极。</p><div class=row><button id=north>N 极</button><button id=south>S 极</button></div><p id=feedback></p><button id=next hidden class=on>下一题 →</button></div><hr>
@@ -112,7 +112,7 @@ function update(){
  }
  describe()
  for(let [id,v] of [['field',showB],['quiz',testing],['teach',!testing]])$(id).classList.toggle('on',v)
- guide.textContent=testing?'右手握拳，拇指指向 N 极。保持 0.5 秒自动提交。':'斜向按画面判断。接近端面时，前指向屏幕外，后指向屏幕里。';lesson.hidden=testing;practice.hidden=!testing
+ guide.textContent=testing?'右手握拳，拇指指向 N 极。保持 0.5 秒自动提交。':'屏幕外＝远离前置摄像头、朝自己；屏幕内＝朝向前置摄像头。';lesson.hidden=testing;practice.hidden=!testing
 }
 let roll=0;$("turn").onclick=()=>{roll+=Math.PI/2};function view(a=.39,b=.22){roll=0;yaw=a;pitch=b;zoom=1}
 front.onclick=()=>view(0,0);left.onclick=()=>view(-Math.PI/2,0);right.onclick=()=>view(Math.PI/2,0);reset.onclick=cv.ondblclick=()=>view()
@@ -193,7 +193,7 @@ function projectHand(p,world){
  const span=k=>{let a=v.map(o=>o[k]);return [Math.min(...a),Math.max(...a)]}
  let [l,r]=span('x'),[t,b]=span('y'),scale=Math.min(396/(r-l||.001),238/(b-t||.001))
  const f=opposite.checked?-1:1
- return v.map(o=>({x:.5+f*(o.x-(l+r)/2)*scale/480,y:.5+(o.y-(t+b)/2)*scale/300,z:f*(o.z-v[0].z)*scale/480}))
+ return v.map(o=>({x:.5+f*(o.x-(l+r)/2)*scale/480,y:.5+(o.y-(t+b)/2)*scale/300,z:-(o.z-v[0].z)*scale/480}))
 }
 function overlay(points,w=480,h=300){
  ctx.clearRect(0,0,480,300)
@@ -241,8 +241,10 @@ function planeDir(x,y){
  return ['右','右上','上','左上','左','左下','下','右下'][(Math.round(Math.atan2(y,x)*4/Math.PI)+8)%8]
 }
 function way(v){
- if(faceOn()&&(v===axis||Math.abs(v.z)>=.55))return v.z>0?'前':'后'
- return planeDir(v.x,v.y)
+ const flat=planeDir(v.x,v.y),z=Math.abs(v.z)
+ if(Math.abs(axis.z)<.55||z<(v===axis ? .55 : .32))return flat
+ const depth=v.z>0?'屏幕外':'屏幕内'
+ return z>.90?depth:Math.abs(axis.z)>=.70?depth+'偏'+flat:flat+'偏'+depth
 }
 function thumbProjection(v,pts){
  if(!v?.isVector3)return v
@@ -251,14 +253,29 @@ function thumbProjection(v,pts){
 }
 function correctGesture(a,h){
  if(h!=='Right'||!a?.isVector3)return false
- if(faceOn())return Math.abs(a.z)>=.55&&a.z*axis.z>0
- let n=Math.hypot(a.x,a.y)*Math.hypot(axis.x,axis.y)
- return n>0&&(a.x*axis.x+a.y*axis.y)>=n*Math.cos(45*Math.PI/180)-1e-8
+ const z=Math.abs(axis.z),t=Math.abs(a.z)
+ const n=Math.hypot(a.x,a.y)*Math.hypot(axis.x,axis.y)
+ const cos=n?(a.x*axis.x+a.y*axis.y)/n:0
+ if(z<.55)return n>0&&cos>=Math.SQRT1_2-1e-8
+ if(a.z*axis.z<=0||t<.32)return false
+ if(z>.90)return t>=.55
+ if(z>=.70){
+  if(t<.46)return false
+  // Near the depth axis, projected thumb angles are unstable.
+  if(t>=.85||!n)return true
+  return cos>=Math.cos(100*Math.PI/180)-1e-8
+ }
+ return a.z*axis.z+Math.sqrt(Math.max(0,(1-z*z)*(1-t*t)))*cos>=.68
+}
+function depthAdvice(a){
+ if(a.z*axis.z>0&&Math.abs(a.z)>=(faceOn() ? .55 : .46))return '前后方向正确，稍向'+planeDir(axis.x,axis.y)+'偏转'
+ return axis.z>0?'拇指应远离前置摄像头，朝自己':'拇指应朝前置摄像头'
 }
 function describe(){
- let n=way(axis),south=faceOn()?(axis.z>0?'后':'前'):planeDir(-axis.x,-axis.y)
+ if(!testing)guide.textContent=Math.abs(axis.z)>=.70?'优先判断朝里或朝外，允许侧向偏差。屏幕外＝朝自己。':'屏幕外＝朝自己，屏幕内＝朝前置摄像头。'
+ let n=way(axis),south=way(axis.clone().negate())
  $('direction').textContent=faceOn()?'近端电流'+(axis.z>0?'逆':'')+'时针环绕':'近侧电流向'+planeDir(axis.y,-axis.x)
- tip.innerHTML='沿电流方向弯曲右手四指。<br>拇指指向<b>'+n+'方</b>，即 N 极方向。<br>S 极在'+south+'方。'
+ tip.innerHTML='沿电流方向弯曲右手四指。<br>拇指指向<b>'+n+'</b>，即 N 极方向。<br>S 极在'+south+'。'
 }
 function report(){
  const a=current
@@ -290,7 +307,7 @@ function scan(now){
  say(!p?'请把右手放入画面中央':handed!=='Right'?'请换右手':testing&&reveal?'已作答，请点下一题':a===0?'收拢四指，伸出拇指':'请沿管轴伸直拇指')
  }else{
  let choice=correctGesture(a,handed)?dir():-dir();if(choice!==candidate||!since){candidate=choice;since=now}
- hold.value=Math.min(1,(now-since)/(testing?500:250));say('右手拇指向'+way(a)+(hold.value<1?' · 保持手势':' · 已识别'))
+ hold.value=Math.min(1,(now-since)/(testing?500:250));say(Math.abs(axis.z)>=.55&&!testing&&!correctGesture(a,handed)?depthAdvice(a):'右手拇指向'+way(a)+(hold.value<1?' · 保持手势':' · 已识别'))
  if(hold.value===1){
  if(testing)answer(choice)
  
